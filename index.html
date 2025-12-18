@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Teste de Velocidade</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0066ff">
+
+<style>
+:root{
+  --vivo-blue:#0066ff;
+  --green:#00e676;
+  --yellow:#ffcc00;
+  --gray:#9aa0a6;
+}
+
+body{
+  margin:0;
+  font-family:Arial, Helvetica, sans-serif;
+  background:#000;
+  color:#fff;
+  text-align:center;
+}
+
+h1{
+  margin:22px 0;
+  color:var(--vivo-blue);
+}
+
+.container{
+  max-width:420px;
+  margin:auto;
+  padding:20px;
+}
+
+section{display:none}
+.active{display:block}
+
+/* LOGIN */
+.login-box{margin-top:90px}
+.login-box input{
+  width:80%;
+  padding:14px;
+  border-radius:10px;
+  border:none;
+  font-size:16px;
+}
+
+/* INPUTS */
+input{
+  width:85%;
+  padding:12px;
+  margin:10px 0;
+  border-radius:8px;
+  border:none;
+  font-size:16px;
+}
+
+button{
+  background:var(--vivo-blue);
+  color:#fff;
+  border:none;
+  padding:14px 36px;
+  border-radius:30px;
+  font-size:16px;
+  cursor:pointer;
+}
+
+/* VELOCÍMETRO */
+.speedometer{
+  position:relative;
+  margin:28px auto;
+  width:100%;
+  max-width:360px;
+  height:180px;
+  border-top-left-radius:360px;
+  border-top-right-radius:360px;
+  background:linear-gradient(to top,#111,#000);
+  border:4px solid var(--vivo-blue);
+}
+
+.speed-scale{position:absolute;width:100%;height:100%}
+
+.scale-label{
+  position:absolute;
+  font-size:12px;
+  color:var(--gray);
+  transform:translate(-50%,-50%);
+}
+
+.scale-mark{
+  position:absolute;
+  width:2px;
+  height:10px;
+  background:#555;
+  left:50%;
+  bottom:0;
+  transform-origin:bottom center;
+}
+
+.needle{
+  position:absolute;
+  width:3px;
+  height:148px;
+  background:var(--yellow);
+  bottom:0;
+  left:50%;
+  transform-origin:bottom center;
+  transform:rotate(-90deg);
+  transition:transform .35s ease-out;
+}
+
+.speed-value{
+  font-size:44px;
+  font-weight:700;
+  color:var(--yellow);
+}
+
+.phase-label{
+  font-size:15px;
+  color:var(--gray);
+}
+
+/* RESULTADO */
+.result-title{
+  font-size:20px;
+  color:var(--vivo-blue);
+}
+
+.final-label{
+  margin-top:18px;
+  font-size:14px;
+  color:var(--gray);
+}
+
+.final-speed{
+  font-size:52px;
+  font-weight:800;
+}
+
+.download-blue{color:var(--vivo-blue)}
+.download-green{color:var(--green)}
+.upload-yellow{color:var(--yellow)}
+</style>
+</head>
+
+<body>
+
+<h1>TESTE DE VELOCIDADE</h1>
+
+<div class="container">
+
+<section id="login" class="active">
+  <div class="login-box">
+    <p>Acesso restrito</p>
+    <input type="password" id="senha" placeholder="Senha">
+    <br><br>
+    <button onclick="login()">Entrar</button>
+  </div>
+</section>
+
+<section id="inputSection">
+  <p>Defina o resultado do teste:</p>
+  <input type="number" id="downloadValue" placeholder="Download (Mbps)">
+  <input type="number" id="uploadValue" placeholder="Upload (Mbps)">
+  <button onclick="startTest()">Iniciar Teste</button>
+</section>
+
+<section id="speedSection">
+  <div class="speedometer" id="speedometer">
+    <div class="speed-scale" id="scale"></div>
+    <div class="needle" id="needle"></div>
+  </div>
+  <div class="speed-value" id="speedValue">0</div>
+  <div class="phase-label" id="phaseLabel">Preparando...</div>
+</section>
+
+<section id="resultSection">
+  <div class="result-title">Resultado Final</div>
+
+  <div class="final-label">Download</div>
+  <div class="final-speed" id="finalDownload"></div>
+
+  <div class="final-label">Upload</div>
+  <div class="final-speed upload-yellow" id="finalUpload"></div>
+
+  <br>
+  <button onclick="restart()">Novo Teste</button>
+</section>
+
+</div>
+
+<script>
+/* PWA */
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js");
+}
+
+/* COMPATIBILIDADE */
+window.requestAnimationFrame =
+  window.requestAnimationFrame ||
+  function(cb){ return setTimeout(cb,16); };
+
+const PASSWORD = "vivo123";
+
+const loginSection = document.getElementById("login");
+const inputSection = document.getElementById("inputSection");
+const speedSection = document.getElementById("speedSection");
+const resultSection = document.getElementById("resultSection");
+
+const needle = document.getElementById("needle");
+const speedValue = document.getElementById("speedValue");
+const phaseLabel = document.getElementById("phaseLabel");
+
+const finalDownload = document.getElementById("finalDownload");
+const finalUpload = document.getElementById("finalUpload");
+
+const scale = document.getElementById("scale");
+const speedometer = document.getElementById("speedometer");
+
+let downloadTarget, uploadTarget;
+
+/* LOGIN */
+function login(){
+  if(document.getElementById("senha").value === PASSWORD){
+    loginSection.classList.remove("active");
+    inputSection.classList.add("active");
+  } else {
+    alert("Senha incorreta");
+  }
+}
+
+/* ESCALA */
+function criarEscala(){
+  scale.innerHTML="";
+  const labels=[100,300,500,700,1000];
+  const w=speedometer.offsetWidth;
+  const h=speedometer.offsetHeight;
+  const cx=w/2;
+  const cy=h;
+  const r=w/2-28;
+
+  labels.forEach((v,i)=>{
+    const ang=-90+(i/(labels.length-1))*180;
+    const rad=ang*Math.PI/180;
+
+    const x=cx+Math.cos(rad)*r;
+    const y=cy-Math.sin(rad)*r;
+
+    const m=document.createElement("div");
+    m.className="scale-mark";
+    m.style.transform=`rotate(${ang}deg)`;
+    scale.appendChild(m);
+
+    const l=document.createElement("div");
+    l.className="scale-label";
+    l.style.left=`${x}px`;
+    l.style.top=`${y-10}px`;
+    l.textContent=v;
+    scale.appendChild(l);
+  });
+}
+document.addEventListener("DOMContentLoaded", criarEscala);
+
+/* TESTE */
+function startTest(){
+  downloadTarget = +downloadValue.value;
+  uploadTarget = +uploadValue.value;
+  if(!downloadTarget || !uploadTarget) return alert("Valores inválidos");
+
+  inputSection.classList.remove("active");
+  speedSection.classList.add("active");
+  simulate("download");
+}
+
+function simulate(type){
+  let v=0;
+  const target=type==="download"?downloadTarget:uploadTarget;
+  phaseLabel.textContent=type==="download"?"Testando Download...":"Testando Upload...";
+
+  const i=setInterval(()=>{
+    v+=Math.random()*(target/40);
+    if(v>=target){
+      v=target;
+      clearInterval(i);
+      setTimeout(()=>type==="download"?simulate("upload"):showResult(),1200);
+    }
+    update(v);
+  },260);
+}
+
+function update(v){
+  const min=100,max=1000;
+  if(v<min)v=min;
+  const ang=-90+((v-min)/(max-min))*180;
+  needle.style.transform=`rotate(${ang}deg)`;
+  speedValue.textContent=v.toFixed(1);
+}
+
+/* RESULTADO */
+function animateNumber(el,target){
+  let start=0;
+  const t0=performance.now();
+  function step(t){
+    const p=Math.min((t-t0)/1200,1);
+    const v=start+p*(target-start);
+    el.textContent=v.toFixed(1)+" Mbps";
+    if(p<1)requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+function showResult(){
+  speedSection.classList.remove("active");
+  resultSection.classList.add("active");
+
+  finalDownload.className =
+    "final-speed " + (downloadTarget>=500?"download-green":"download-blue");
+
+  animateNumber(finalDownload, downloadTarget);
+  setTimeout(()=>animateNumber(finalUpload, uploadTarget),300);
+
+  if("vibrate" in navigator){
+    navigator.vibrate([120,60,120]);
+  }
+}
+
+function restart(){
+  resultSection.classList.remove("active");
+  inputSection.classList.add("active");
+  needle.style.transform="rotate(-90deg)";
+  speedValue.textContent="0";
+}
+</script>
+
+</body>
+</html>
